@@ -157,6 +157,10 @@ select{min-height:38px;border:1px solid var(--line);border-radius:8px;background
     <select id="pRate" aria-label="評分"><option value="0">未評分</option><option value="1">★1</option><option value="2">★2</option><option value="3">★3</option><option value="4">★4</option><option value="5">★5</option></select>
     <select id="pPrice" aria-label="價位"><option value="">價位</option><option>$</option><option>$$</option><option>$$$</option><option>$$$$</option></select>
   </div>
+  <div class="g2" style="gap:0 10px">
+    <div class="f"><label for="pSrc">來源（網紅／帳號）</label><input id="pSrc" placeholder="例：小紅書 @某某"></div>
+    <div class="f"><label for="pSrcUrl">原貼文連結</label><input id="pSrcUrl" inputmode="url"></div>
+  </div>
   <div class="f"><label for="pMust">必點／亮點</label><input id="pMust"></div>
   <div class="f"><label for="pNote">備註</label><textarea id="pNote"></textarea></div>
   <div class="f"><label for="pDate">造訪日期</label><input id="pDate" type="date"></div>
@@ -205,8 +209,12 @@ const DEF_CATS=[
 
 /* ---------- storage (localStorage) ---------- */
 const KEY='foodmap.v1';
-let store={places:[],cats:DEF_CATS,fields:[]};
-try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.places))store={places:s.places,cats:Array.isArray(s.cats)?s.cats:DEF_CATS,fields:Array.isArray(s.fields)?s.fields:[]}}catch(e){}
+let store={places:[],cats:DEF_CATS,fields:[],hidden:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.places))store={places:s.places,cats:Array.isArray(s.cats)?s.cats:DEF_CATS,fields:Array.isArray(s.fields)?s.fields:[],hidden:Array.isArray(s.hidden)?s.hidden:[]}}catch(e){}
+/* 共用清單（GitHub 上的 places.json，由每週排程更新）＋本機資料；本機編輯優先 */
+let shared=[],places=[];
+function rebuild(){const loc=new Set(store.places.map(p=>p.id)),hid=new Set(store.hidden);
+  places=[...shared.filter(p=>p&&p.id&&!loc.has(p.id)&&!hid.has(p.id)),...store.places]}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){alert('儲存失敗：瀏覽器空間不足或停用了儲存功能')}}
 
 /* ---------- Taiwan county / district lookup ---------- */
@@ -266,14 +274,14 @@ map.on('click',e=>{
 /* ---------- filters & list ---------- */
 function filtered(){
   const q=F.q.trim().toLowerCase();
-  return store.places.filter(p=>{const c=catOf(p.cat);
+  return places.filter(p=>{const c=catOf(p.cat);
     if(F.g&&c.group!==F.g)return false;
     if(F.cats.size&&!F.cats.has(p.cat))return false;
     if(F.status&&p.status!==F.status)return false;
     if(F.rate&&(p.rating||0)<F.rate)return false;
     if(F.country&&countryOf(p)!==F.country)return false;
     if(F.city&&cityOf(p)!==F.city)return false;
-    if(q&&![p.name,p.address,areaOf(p),p.mustTry,p.note,c.name,...Object.values(p.custom||{})].join(' ').toLowerCase().includes(q))return false;
+    if(q&&![p.name,p.address,areaOf(p),p.source,p.mustTry,p.note,c.name,...Object.values(p.custom||{})].join(' ').toLowerCase().includes(q))return false;
     return true});
 }
 function renderChips(){
@@ -281,22 +289,22 @@ function renderChips(){
 }
 function renderSelects(){
   const zh=(a,b)=>a.localeCompare(b,'zh-Hant');
-  const cs=[...new Set(store.places.map(countryOf).filter(Boolean))].sort(zh);if(!cs.includes(F.country))F.country='';
+  const cs=[...new Set(places.map(countryOf).filter(Boolean))].sort(zh);if(!cs.includes(F.country))F.country='';
   $('fCountry').innerHTML='<option value="">全部國家</option>'+cs.map(c=>`<option${c===F.country?' selected':''}>${esc(c)}</option>`).join('');
-  const ci=[...new Set(store.places.filter(p=>!F.country||countryOf(p)===F.country).map(cityOf).filter(Boolean))].sort(zh);if(!ci.includes(F.city))F.city='';
+  const ci=[...new Set(places.filter(p=>!F.country||countryOf(p)===F.country).map(cityOf).filter(Boolean))].sort(zh);if(!ci.includes(F.city))F.city='';
   $('fCity').innerHTML=`<option value="">${F.country==='台灣'?'全部縣市':'全部城市'}</option>`+ci.map(c=>`<option${c===F.city?' selected':''}>${esc(c)}</option>`).join('');
 }
 function renderList(){
   const fl=filtered().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
-  $('count').textContent=`${fl.length} / ${store.places.length} 個地點`;
-  if(!store.places.length){$('list').innerHTML='<div class="empty">地圖還是空的。<br>按右上角「＋ 新增地點」，貼上 Google Maps 連結或輸入地址就能開始。</div>';return}
+  $('count').textContent=`${fl.length} / ${places.length} 個地點`;
+  if(!places.length){$('list').innerHTML='<div class="empty">地圖還是空的。<br>按右上角「＋ 新增地點」，貼上 Google Maps 連結或輸入地址就能開始。</div>';return}
   if(!fl.length){$('list').innerHTML='<div class="empty">沒有符合篩選條件的地點。</div>';return}
   $('list').innerHTML=fl.map(p=>{const c=catOf(p.cat),a=areaOf(p);return `<button class="item${p.id===selId?' sel':''}" data-id="${esc(p.id)}">
     <span class="dot" style="background:${safeColor(c.color)}"></span>
     <span><b>${esc(p.name)}</b><small>${esc(c.name)}${a?' · '+esc(a):''}</small></span>
     <span style="text-align:right"><span class="badge${p.status==='been'?' been':''}">${p.status==='been'?'去過':'想去'}</span><br><span class="stars">${stars(p.rating||0)}</span></span></button>`}).join('');
 }
-function render(){renderChips();renderSelects();renderList();drawMarkers();if(selId)renderCard()}
+function render(){rebuild();renderChips();renderSelects();renderList();drawMarkers();if(selId)renderCard()}
 const refresh=()=>{renderList();drawMarkers()};
 $('q').oninput=e=>{F.q=e.target.value;refresh()};
 $('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;F.g=b.dataset.g;F.cats.clear();[...$('seg').children].forEach(x=>x.classList.toggle('on',x===b));render()};
@@ -310,24 +318,24 @@ $('list').onclick=e=>{const b=e.target.closest('.item');if(b)select(b.dataset.id
 /* ---------- card ---------- */
 const gmapsUrl=p=>/^https:\/\//.test(p.gmaps||'')?p.gmaps:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([p.name,p.address||areaOf(p)].filter(Boolean).join(' '));
 function select(id,fly){
-  const p=store.places.find(x=>x.id===id);if(!p)return;selId=id;renderCard();renderList();drawMarkers();
+  const p=places.find(x=>x.id===id);if(!p)return;selId=id;renderCard();renderList();drawMarkers();
   if(fly&&isFinite(p.lat))map.setView([p.lat,p.lng],Math.max(map.getZoom(),16));
   const b=document.querySelector(`.item[data-id="${CSS.escape(id)}"]`);if(b)b.scrollIntoView({block:'nearest'});
 }
 function closeCard(){if(!selId)return;selId=null;$('card').classList.remove('on');renderList();drawMarkers()}
 function renderCard(){
-  const p=store.places.find(x=>x.id===selId);if(!p){selId=null;$('card').classList.remove('on');return}
-  const c=catOf(p.cat),rows=[['地址',p.address],['地區',areaOf(p)],['價位',p.price],['必點',p.mustTry],['日期',p.date],['備註',p.note],...store.fields.map(f=>[f.name,(p.custom||{})[f.id]])].filter(r=>r[1]);
+  const p=places.find(x=>x.id===selId);if(!p){selId=null;$('card').classList.remove('on');return}
+  const c=catOf(p.cat),rows=[['地址',p.address],['地區',areaOf(p)],['價位',p.price],['必點',p.mustTry],['來源',p.source],['日期',p.date],['備註',p.note],...store.fields.map(f=>[f.name,(p.custom||{})[f.id]])].filter(r=>r[1]);
   $('card').innerHTML=`<button class="x" id="cX" aria-label="關閉">×</button><h2>${esc(p.name)}</h2>
    <div class="meta"><span class="chip"><i style="background:${safeColor(c.color)}"></i>${esc(c.name)}</span><span class="badge${p.status==='been'?' been':''}">${p.status==='been'?'去過':'想去'}</span><span class="stars">${stars(p.rating||0)}</span></div>
    <dl class="kv">${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>
-   <div class="acts"><a class="btn pri sm" href="${esc(gmapsUrl(p))}" target="_blank" rel="noopener">用 Google Maps 開啟</a>
+   <div class="acts"><a class="btn pri sm" href="${esc(gmapsUrl(p))}" target="_blank" rel="noopener">用 Google Maps 開啟</a>${/^https:\/\//.test(p.sourceUrl||'')?`<a class="btn sm" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">原貼文</a>`:''}
    <button class="btn sm" id="cEdit">編輯</button><button class="btn sm danger" id="cDel">刪除</button></div>`;
   $('card').classList.add('on');
   $('cX').onclick=e=>{e.stopPropagation();closeCard()};
   $('cEdit').onclick=()=>openForm(p);
   $('cDel').onclick=e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確認刪除';return}
-    store.places=store.places.filter(x=>x.id!==p.id);save();closeCard();render()};
+    store.places=store.places.filter(x=>x.id!==p.id);if(shared.some(x=>x.id===p.id)&&!store.hidden.includes(p.id))store.hidden.push(p.id);save();closeCard();render()};
 }
 
 /* ---------- form ---------- */
@@ -343,7 +351,7 @@ function openForm(p){
   editId=p?p.id:null;p=p||{status:'want',rating:0};
   $('fmTitle').textContent=editId?'編輯地點':'新增地點';
   $('pGroup').value=p.cat?catOf(p.cat).group:(F.g||'food');fillCatSelect(p.cat);
-  const v={pName:p.name,pUrl:p.gmaps,pAddr:p.address,pLat:p.lat??'',pLng:p.lng??'',pCountry:p.country,pCity:p.city,pStatus:p.status||'want',pRate:p.rating||0,pPrice:p.price||'',pMust:p.mustTry,pNote:p.note,pDate:p.date};
+  const v={pName:p.name,pUrl:p.gmaps,pAddr:p.address,pLat:p.lat??'',pLng:p.lng??'',pCountry:p.country,pCity:p.city,pStatus:p.status||'want',pRate:p.rating||0,pPrice:p.price||'',pSrc:p.source,pSrcUrl:p.sourceUrl,pMust:p.mustTry,pNote:p.note,pDate:p.date};
   for(const k in v)$(k).value=v[k]??'';
   $('pCustom').innerHTML=store.fields.map(f=>`<div class="f"><label for="cf_${esc(f.id)}">${esc(f.name)}</label><input id="cf_${esc(f.id)}"></div>`).join('');
   store.fields.forEach(f=>{$('cf_'+f.id).value=(p.custom||{})[f.id]||''});
@@ -394,12 +402,12 @@ $('fmPlace').onsubmit=e=>{
   e.preventDefault();
   const lat=parseFloat($('pLat').value),lng=parseFloat($('pLng').value);
   if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){$('fmErr').textContent='還沒有位置：貼 Google Maps 連結、搜尋地址，或在地圖上點選。';return}
-  const old=editId?store.places.find(p=>p.id===editId)||{}:{};
+  const old=editId?places.find(p=>p.id===editId)||{}:{};
   const custom={};store.fields.forEach(f=>{const v=$('cf_'+f.id).value.trim();if(v)custom[f.id]=v});
   const p={id:editId||uid(),name:$('pName').value.trim(),cat:$('pCat').value,gmaps:$('pUrl').value.trim(),address:$('pAddr').value.trim(),lat,lng,
     country:$('pCountry').value.trim(),city:$('pCity').value.trim(),status:$('pStatus').value,rating:+$('pRate').value,price:$('pPrice').value,
-    mustTry:$('pMust').value.trim(),note:$('pNote').value.trim(),date:$('pDate').value,custom,createdAt:old.createdAt||Date.now(),updatedAt:Date.now()};
-  store.places=editId?store.places.map(x=>x.id===editId?p:x):[...store.places,p];save();
+    source:$('pSrc').value.trim(),sourceUrl:$('pSrcUrl').value.trim(),mustTry:$('pMust').value.trim(),note:$('pNote').value.trim(),date:$('pDate').value,custom,createdAt:old.createdAt||Date.now(),updatedAt:Date.now()};
+  const ix=store.places.findIndex(x=>x.id===p.id);if(ix>=0)store.places[ix]=p;else store.places.push(p);save();
   unov('ovPlace');selId=p.id;render();map.setView([lat,lng],Math.max(map.getZoom(),15));
 };
 $('bAdd').onclick=()=>openForm(null);
@@ -424,7 +432,7 @@ $('bSaveCats').onclick=()=>{store.cats=draft.cats.filter(c=>c.name.trim()).map(c
 /* ---------- backup ---------- */
 $('bData').onclick=()=>{$('impMsg').textContent='';ov('ovData')};
 $('bExport').onclick=()=>{
-  const blob=new Blob([JSON.stringify({app:'foodmap',version:1,exportedAt:new Date().toISOString(),...store},null,1)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'foodmap',version:1,exportedAt:new Date().toISOString(),...store,places},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`美食地圖備份-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 async function readImport(){
   const f=$('impFile').files[0];if(!f){$('impMsg').textContent='請先選擇備份檔';return null}
@@ -433,18 +441,19 @@ async function readImport(){
   catch(e){$('impMsg').textContent='檔案格式不正確';return null}
 }
 $('bImpMerge').onclick=async()=>{const d=await readImport();if(!d)return;
-  const ids=new Set(store.places.map(p=>p.id));let n=0;for(const p of d.places)if(!ids.has(p.id)){store.places.push(p);n++}
+  const ids=new Set(places.map(p=>p.id));let n=0;for(const p of d.places)if(!ids.has(p.id)){store.places.push(p);n++}
   if(d.cats)for(const c of d.cats)if(!store.cats.some(x=>x.id===c.id))store.cats.push(c);
   if(d.fields)for(const f of d.fields)if(!store.fields.some(x=>x.id===f.id))store.fields.push(f);
   save();render();$('impMsg').textContent=`已加入 ${n} 個新地點（重複的略過）`};
 $('bImpReplace').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='再按一次確認取代';return}
   const d=await readImport();b.dataset.sure='';b.textContent='取代全部資料';if(!d)return;
-  store={places:d.places,cats:d.cats||store.cats,fields:d.fields||store.fields};save();selId=null;$('card').classList.remove('on');render();fitPoints(store.places);
+  store={places:d.places,cats:d.cats||store.cats,fields:d.fields||store.fields};save();selId=null;$('card').classList.remove('on');render();fitPoints(places);
   $('impMsg').textContent=`已載入 ${d.places.length} 個地點`};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(picking)endPick();else document.querySelectorAll('.ov.on').forEach(o=>o.classList.remove('on'))}});
 
 render();
-if(store.places.length)fitPoints(store.places);
+if(places.length)fitPoints(places);
+fetch('places.json?t='+Date.now()).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;shared=Array.isArray(d)?d:(d.places||[]);if(Array.isArray(d.cats))for(const c of d.cats)if(!store.cats.some(x=>x.id===c.id))store.cats.push(c);const first=!places.length;render();if(first)fitPoints(places)}).catch(()=>{});
 /* 台灣鄉鎮界（內政部資料，taiwan-atlas） */
 fetch('https://cdn.jsdelivr.net/npm/taiwan-atlas@2021.9.20/towns-10t.json').then(r=>r.json()).then(T=>{loadTw(T);render()}).catch(()=>{});
 }
