@@ -90,6 +90,7 @@ select{min-height:38px;border:1px solid var(--line);border-radius:8px;background
 .catrow button{border:1px solid var(--line);background:none;border-radius:8px;color:var(--mute)}
 .sec{font-size:15px;font-weight:700;margin:16px 0 8px}
 .leaflet-container{font:inherit}
+.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 @media(max-width:760px){
  body{overflow:auto}
  .app{grid-template-columns:1fr;grid-template-rows:56vh auto;height:auto}
@@ -238,10 +239,10 @@ const stars=n=>n>0?'★'.repeat(n)+'☆'.repeat(5-n):'';
 const map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([23.7,121],7);
 L.control.zoom({position:'topright'}).addTo(map);
 const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'});
-const carto=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap &copy; CARTO'});
-const dark=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap &copy; CARTO'});
+const hot=L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap, HOT'});
+const dark=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap',className:'dark-tiles'});
 (matchMedia('(prefers-color-scheme: dark)').matches?dark:osm).addTo(map);
-L.control.layers({'標準（當地語言）':osm,'簡潔':carto,'深色':dark},null,{position:'topright'}).addTo(map);
+L.control.layers({'標準（當地語言）':osm,'人道版':hot,'深色':dark},null,{position:'topright'}).addTo(map);
 L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
 const cluster=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:45,spiderfyOnMaxZoom:true});
 map.addLayer(cluster);
